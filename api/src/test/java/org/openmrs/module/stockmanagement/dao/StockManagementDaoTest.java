@@ -25,7 +25,11 @@ import org.openmrs.module.stockmanagement.EntityUtil;
 import org.openmrs.module.stockmanagement.api.dao.StockManagementDao;
 import org.openmrs.module.stockmanagement.api.db.StockItemDAO;
 import org.openmrs.module.stockmanagement.api.db.StockSourceDAO;
+import org.openmrs.module.stockmanagement.api.dto.BatchJobDTO;
+import org.openmrs.module.stockmanagement.api.dto.BatchJobSearchFilter;
 import org.openmrs.module.stockmanagement.api.dto.ConceptNameDTO;
+import org.openmrs.module.stockmanagement.api.dto.RecordPrivilegeFilter;
+import org.openmrs.module.stockmanagement.api.dto.Result;
 import org.openmrs.test.jupiter.BaseModuleContextSensitiveTest;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -53,8 +57,10 @@ import org.openmrs.module.stockmanagement.api.model.UserRoleScopeLocation;
 import org.openmrs.module.stockmanagement.api.model.UserRoleScopeOperationType;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -594,6 +600,58 @@ public class StockManagementDaoTest extends BaseModuleContextSensitiveTest {
 		finally {
 			Context.setLocale(locale);
 		}
+	}
+	
+	@Test
+	public void findBatchJobs_shouldListAJobWithoutALocationForAUserWithALocationScope() {
+		BatchJob batchJob = saveBatchJob(null);
+		
+		Result<BatchJobDTO> result = dao().findBatchJobs(filterFor(batchJob), scopeAt(1));
+		
+		assertEquals(1, result.getData().size());
+		assertEquals(batchJob.getUuid(), result.getData().get(0).getUuid());
+	}
+	
+	@Test
+	public void findBatchJobs_shouldLeaveOutAJobWithoutALocationWhenALocationIsRequested() {
+		BatchJob batchJob = saveBatchJob(null);
+		BatchJobSearchFilter filter = filterFor(batchJob);
+		filter.setLocationScopeIds(new ArrayList<>(Collections.singletonList(1)));
+		
+		Result<BatchJobDTO> result = dao().findBatchJobs(filter, scopeAt(1));
+		
+		assertEquals(0, result.getData().size());
+	}
+	
+	@Test
+	public void findBatchJobs_shouldLeaveOutAJobAtALocationOutsideTheScope() {
+		BatchJob batchJob = saveBatchJob(Context.getLocationService().getLocation(1));
+		
+		assertEquals(1, dao().findBatchJobs(filterFor(batchJob), scopeAt(1)).getData().size());
+		assertEquals(0, dao().findBatchJobs(filterFor(batchJob), scopeAt(2)).getData().size());
+	}
+	
+	private BatchJob saveBatchJob(Location location) {
+		BatchJob batchJob = eu().newBatchJob(dao());
+		batchJob.setVoided(false);
+		batchJob.setLocationScope(location);
+		dao().saveBatchJob(batchJob);
+		Context.flushSession();
+		return batchJob;
+	}
+	
+	private BatchJobSearchFilter filterFor(BatchJob batchJob) {
+		BatchJobSearchFilter filter = new BatchJobSearchFilter();
+		filter.setBatchJobUuids(Collections.singletonList(batchJob.getUuid()));
+		return filter;
+	}
+	
+	private HashSet<RecordPrivilegeFilter> scopeAt(Integer locationId) {
+		RecordPrivilegeFilter recordPrivilegeFilter = new RecordPrivilegeFilter();
+		recordPrivilegeFilter.setLocationId(locationId);
+		HashSet<RecordPrivilegeFilter> scope = new HashSet<>();
+		scope.add(recordPrivilegeFilter);
+		return scope;
 	}
 	
 	private Concept saveConcept(ConceptName... names) {

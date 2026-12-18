@@ -3624,8 +3624,10 @@ public class StockManagementDao extends DaoBase {
 		}
 		
 		List<Integer> locationIdsToFilter = null;
+		boolean locationRequested = false;
 		if (filter.getLocationScopeIds() != null && !filter.getLocationScopeIds().isEmpty()) {
 			locationIdsToFilter = filter.getLocationScopeIds();
+			locationRequested = true;
 		}
 		
 		if (recordPrivilegeFilters != null) {
@@ -3642,7 +3644,10 @@ public class StockManagementDao extends DaoBase {
 		}
 		
 		if (locationIdsToFilter != null && !locationIdsToFilter.isEmpty()) {
-			appendFilter(hqlFilter, "bj.locationScope.locationId in (:liids)");
+			// A job that isn't tied to a location, such as a report run without a location parameter,
+			// would never match "in (...)". Keep it unless the request asked for specific locations.
+			appendFilter(hqlFilter, locationRequested ? "bj.locationScope.locationId in (:liids)"
+			        : "(bj.locationScope is null or bj.locationScope.locationId in (:liids))");
 			parameterWithList.put("liids", locationIdsToFilter);
 		}
 		
